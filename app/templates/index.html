@@ -1,0 +1,230 @@
+{% extends "base.html" %}
+{% block title %}Solicitar Proyecto — Agency Platform{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-2xl">
+  <div class="mb-6">
+    <span class="inline-flex items-center rounded-full bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-700">Módulo 0 · Captación y Calificación</span>
+    <h1 class="mt-3 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Cuéntanos sobre tu proyecto</h1>
+    <p class="mt-2 text-sm text-slate-600">Completa este brief rápido para evaluar el alcance, presupuesto y disponibilidad de nuestro equipo.</p>
+  </div>
+
+  <!-- Estado 3: Éxito -->
+  <div id="state-success" class="{% if ui_state != 'exito' %}hidden {% endif %}rounded-2xl border border-emerald-200 bg-emerald-50 p-6 shadow-sm">
+    <div class="flex items-start gap-3">
+      <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white font-bold">✓</div>
+      <div class="min-w-0 flex-1">
+        <h2 class="text-lg font-semibold text-emerald-900">¡Solicitud registrada con éxito!</h2>
+        <p class="mt-1 text-sm text-emerald-800" id="success-summary">
+          {% if created_lead %}
+            Lead #{{ created_lead.id }} ({{ created_lead.nombre }} — {{ created_lead.empresa }}): puntaje {{ created_lead.puntaje }}/100 · prioridad {{ created_lead.nivel_prioridad }} · moneda {{ created_lead.moneda }}.
+          {% endif %}
+        </p>
+        <div class="mt-4 flex flex-wrap gap-3">
+          <button type="button" id="btn-new-lead" class="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800">Enviar otro proyecto</button>
+          <a href="/admin/leads" class="rounded-lg border border-emerald-300 bg-white px-4 py-2 text-sm font-medium text-emerald-900 hover:bg-emerald-100">Ver en Bandeja Comercial</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Estado 4: Error -->
+  <div id="state-error" class="{% if ui_state != 'error' %}hidden {% endif %}mb-6 rounded-xl border border-rose-200 bg-rose-50 p-4 text-rose-900">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h3 class="text-sm font-semibold">No pudimos registrar tu solicitud</h3>
+        <p id="error-message" class="mt-1 text-sm text-rose-800">{{ error_message or "Verifica los campos obligatorios e inténtalo nuevamente." }}</p>
+      </div>
+      <button type="button" id="btn-retry-form" class="rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-semibold text-rose-800 hover:bg-rose-100">Reintentar</button>
+    </div>
+  </div>
+
+  <!-- Estado 1 (Disponible) & Estado 2 (Cargando) -->
+  <form id="lead-form" method="post" action="/" class="{% if ui_state == 'exito' %}hidden {% endif %}space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8">
+    <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
+      <div>
+        <label for="nombre" class="block text-sm font-medium text-slate-700">Nombre completo *</label>
+        <input id="nombre" name="nombre" type="text" required value="{{ form_values.nombre }}" placeholder="Ej. Ana Torres"
+          class="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200" />
+      </div>
+
+      <div>
+        <label for="empresa" class="block text-sm font-medium text-slate-700">Empresa o negocio *</label>
+        <input id="empresa" name="empresa" type="text" required value="{{ form_values.empresa }}" placeholder="Ej. Clínica Norte"
+          class="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200" />
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
+      <div>
+        <label for="tipo_proyecto" class="block text-sm font-medium text-slate-700">Tipo de proyecto *</label>
+        <select id="tipo_proyecto" name="tipo_proyecto" required
+          class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200">
+          <option value="landing" {% if form_values.tipo_proyecto == 'landing' %}selected{% endif %}>Landing page de conversión</option>
+          <option value="software" {% if form_values.tipo_proyecto == 'software' %}selected{% endif %}>Software / plataforma a medida</option>
+        </select>
+      </div>
+
+      <div>
+        <label for="contacto" class="block text-sm font-medium text-slate-700">WhatsApp o email *</label>
+        <input id="contacto" name="contacto" type="text" required value="{{ form_values.contacto }}" placeholder="Ej. +51 999 888 777 o correo@empresa.com"
+          class="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200" />
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 gap-5 sm:grid-cols-3">
+      <div>
+        <label for="moneda" class="block text-sm font-medium text-slate-700">Moneda *</label>
+        <select id="moneda" name="moneda" required
+          class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200">
+          <option value="PEN" {% if form_values.moneda != 'USD' %}selected{% endif %}>PEN (S/)</option>
+          <option value="USD" {% if form_values.moneda == 'USD' %}selected{% endif %}>USD ($)</option>
+        </select>
+      </div>
+
+      <div class="sm:col-span-2">
+        <label for="rango_presupuesto" class="block text-sm font-medium text-slate-700">Rango de presupuesto *</label>
+        <select id="rango_presupuesto" name="rango_presupuesto" required
+          class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200">
+          {% set active_currency = 'USD' if form_values.moneda == 'USD' else 'PEN' %}
+          {% for opt in budget_ranges[active_currency] %}
+            <option value="{{ opt }}" {% if form_values.rango_presupuesto == opt %}selected{% endif %}>{{ opt }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+
+    <div>
+      <label for="plazo" class="block text-sm font-medium text-slate-700">Plazo deseado *</label>
+      <select id="plazo" name="plazo" required
+        class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200">
+        {% for opt in timeline_options %}
+          <option value="{{ opt }}" {% if form_values.plazo == opt %}selected{% endif %}>{{ opt }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div>
+      <div class="flex items-center justify-between gap-2">
+        <label for="descripcion" class="block text-sm font-medium text-slate-700">Descripción del proyecto *</label>
+        <span id="desc-counter" class="text-xs text-slate-500">0 caracteres (80+ recomendados)</span>
+      </div>
+      <textarea id="descripcion" name="descripcion" rows="4" required placeholder="Describe objetivo principal, usuarios, funcionalidades clave o integraciones necesarias..."
+        class="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200">{{ form_values.descripcion }}</textarea>
+    </div>
+
+    <div class="flex flex-col gap-3 pt-2 sm:flex-row sm:items-center sm:justify-between">
+      <p class="text-xs text-slate-500">Tu información se registra para evaluación comercial interna.</p>
+      <button id="submit-btn" type="submit"
+        class="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60">
+        <span id="submit-spinner" class="hidden h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent"></span>
+        <span id="submit-label">Enviar solicitud</span>
+      </button>
+    </div>
+  </form>
+</div>
+
+<script>
+  (() => {
+    const budgetRanges = {{ budget_ranges | tojson }};
+    const currencySelect = document.getElementById("moneda");
+    const budgetSelect = document.getElementById("rango_presupuesto");
+    const descInput = document.getElementById("descripcion");
+    const descCounter = document.getElementById("desc-counter");
+    const form = document.getElementById("lead-form");
+    const submitBtn = document.getElementById("submit-btn");
+    const submitSpinner = document.getElementById("submit-spinner");
+    const submitLabel = document.getElementById("submit-label");
+    const stateSuccess = document.getElementById("state-success");
+    const successSummary = document.getElementById("success-summary");
+    const stateError = document.getElementById("state-error");
+    const errorMessage = document.getElementById("error-message");
+    const retryBtn = document.getElementById("btn-retry-form");
+    const newLeadBtn = document.getElementById("btn-new-lead");
+
+    function updateBudgetOptions(currency, preserveValue) {
+      const options = budgetRanges[currency] || budgetRanges.PEN;
+      budgetSelect.innerHTML = "";
+      options.forEach((opt) => {
+        const optionEl = document.createElement("option");
+        optionEl.value = opt;
+        optionEl.textContent = opt;
+        if (preserveValue && opt === preserveValue) {
+          optionEl.selected = true;
+        }
+        budgetSelect.appendChild(optionEl);
+      });
+    }
+
+    function updateCounter() {
+      const len = (descInput.value || "").trim().length;
+      descCounter.textContent = `${len} caracteres (80+ recomendados)`;
+    }
+
+    function setLoading(isLoading) {
+      submitBtn.disabled = isLoading;
+      if (isLoading) {
+        submitSpinner.classList.remove("hidden");
+        submitLabel.textContent = "Enviando...";
+      } else {
+        submitSpinner.classList.add("hidden");
+        submitLabel.textContent = "Enviar solicitud";
+      }
+    }
+
+    currencySelect.addEventListener("change", (e) => {
+      updateBudgetOptions(e.target.value);
+    });
+
+    descInput.addEventListener("input", updateCounter);
+    updateCounter();
+
+    if (retryBtn) {
+      retryBtn.addEventListener("click", () => {
+        stateError.classList.add("hidden");
+        setLoading(false);
+      });
+    }
+
+    if (newLeadBtn) {
+      newLeadBtn.addEventListener("click", () => {
+        form.reset();
+        updateBudgetOptions("PEN");
+        updateCounter();
+        stateSuccess.classList.add("hidden");
+        stateError.classList.add("hidden");
+        form.classList.remove("hidden");
+        setLoading(false);
+      });
+    }
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      stateError.classList.add("hidden");
+      setLoading(true);
+
+      try {
+        const response = await fetch("/", {
+          method: "POST",
+          body: new FormData(form),
+          headers: { "X-Requested-With": "fetch" },
+        });
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.detail || "Error al validar el formulario.");
+        }
+        const lead = data.lead;
+        successSummary.textContent =
+          `Lead #${lead.id} (${lead.nombre} — ${lead.empresa}): puntaje ${lead.puntaje}/100 · prioridad ${lead.nivel_prioridad} · moneda ${lead.moneda}.`;
+        form.classList.add("hidden");
+        stateSuccess.classList.remove("hidden");
+      } catch (err) {
+        errorMessage.textContent = err.message || "Error inesperado de conexión.";
+        stateError.classList.remove("hidden");
+      } finally {
+        setLoading(false);
+      }
+    });
+  })();
+</script>
+{% endblock %}

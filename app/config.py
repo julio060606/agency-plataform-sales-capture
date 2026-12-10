@@ -1,0 +1,39 @@
+from functools import lru_cache
+from pathlib import Path
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Runtime settings loaded from environment variables and .env."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    LLM_PROVIDER: str = "gemini"
+    LLM_API_KEY: str = ""
+    LLM_MODEL: str = "gemini-2.5-flash"
+    DATABASE_URL: str = "sqlite:///./data/agency.db"
+    WEBHOOK_ALERT_URL: str = ""
+    APP_HOST: str = "127.0.0.1"
+    APP_PORT: int = 8000
+    APP_ENV: str = "development"
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Return cached runtime settings."""
+    return Settings()
+
+
+def sqlite_path_from_url(database_url: str) -> Path | str:
+    """Extract filesystem path (or ':memory:') from a sqlite:/// URL."""
+    prefix = "sqlite:///"
+    if database_url.startswith(prefix):
+        raw = database_url[len(prefix) :]
+        if raw == ":memory:":
+            return ":memory:"
+        return Path(raw)
+    return Path("./data/agency.db")
