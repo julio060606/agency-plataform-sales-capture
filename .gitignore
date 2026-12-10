@@ -1,0 +1,32 @@
+# Secretos y configuración local
+.env
+.env.local
+.env.*.local
+
+# Base de datos local y salidas generadas por pruebas
+data/*.db
+data/*.sqlite
+data/*.sqlite3
+output/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node / Playwright (si se instalan)
+node_modules/
+playwright-report/
+test-results/
+
+# Sistema operativo y editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
