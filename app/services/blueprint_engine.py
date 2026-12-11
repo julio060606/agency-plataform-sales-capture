@@ -3,13 +3,13 @@ import io
 import json
 from pathlib import Path
 import re
-import sqlite3
 from typing import Callable, Literal
 import unicodedata
 import zipfile
 
 from google import genai
 from google.genai import types
+from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.db.database import (
@@ -71,7 +71,7 @@ def resolve_blueprint_dir(output_root: Path, slug: str) -> Path:
 
 
 def allocate_unique_slug(
-    conn: sqlite3.Connection, base_slug: str, output_root: Path
+    conn: Session, base_slug: str, output_root: Path
 ) -> str:
     """Return base_slug or incremental slug-2, slug-3 if already used in DB or disk."""
     safe_base = normalize_slug(base_slug)
@@ -346,7 +346,7 @@ def _generate_artifacts_with_fallback(
 
 
 def run_blueprint_pipeline(
-    conn: sqlite3.Connection,
+    conn: Session,
     *,
     brief_text: str,
     client_label: str,
@@ -394,7 +394,7 @@ def run_blueprint_pipeline(
 
 
 def generate_blueprint_from_lead(
-    conn: sqlite3.Connection,
+    conn: Session,
     lead_id: int,
     settings: Settings,
     client_factory: Callable[[str], object] | None = None,
@@ -419,7 +419,7 @@ def generate_blueprint_from_lead(
 
 
 def generate_blueprint_from_text_or_file(
-    conn: sqlite3.Connection,
+    conn: Session,
     *,
     settings: Settings,
     fuente_tipo: Literal["upload", "paste"],

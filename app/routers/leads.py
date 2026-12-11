@@ -4,11 +4,12 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, sta
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
+from sqlalchemy.orm import Session
 
-from app.config import Settings, get_settings, sqlite_path_from_url
+from app.config import Settings, get_settings
 from app.db.database import (
     create_lead,
-    get_connection,
+    get_db,
     get_lead_by_id,
     list_leads,
     update_lead_draft,
@@ -116,6 +117,7 @@ async def submit_public_lead(
     descripcion: str = Form(""),
     contacto: str = Form(""),
     settings: Settings = Depends(get_settings),
+    db: Session = Depends(get_db),
 ):
     """Validate, score, persist a new lead and optionally notify via webhook."""
     raw_values = {
@@ -161,14 +163,12 @@ async def submit_public_lead(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         )
 
-    db_path = sqlite_path_from_url(settings.DATABASE_URL)
-    with get_connection(db_path) as conn:
-        created = create_lead(
-            conn,
-            lead_data=lead_in,
-            puntaje=score_result.puntaje,
-            nivel_prioridad=score_result.nivel_prioridad,
-        )
+    created = create_lead(
+        db,
+        lead_data=lead_in,
+        puntaje=score_result.puntaje,
+        nivel_prioridad=score_result.nivel_prioridad,
+    )
 
     transport = getattr(request.app.state, "webhook_transport", None)
     webhook_sent = await send_lead_webhook(
@@ -197,7 +197,7 @@ async def submit_public_lead(
 async def admin_leads_inbox(
     request: Request,
     estado: str | None = Query(default=None),
-    settings: Settings = Depends(get_settings),
+    db: Session = Depends(get_db),
 ):
     """Render internal commercial inbox with optional status filter."""
     selected_estado = estado.strip() if estado else None
@@ -209,9 +209,7 @@ async def admin_leads_inbox(
             detail=f"Estado de filtro inválido: {selected_estado}",
         )
 
-    db_path = sqlite_path_from_url(settings.DATABASE_URL)
-    with get_connection(db_path) as conn:
-        leads_list = list_leads(conn, estado=selected_estado)
+    leads_list = list_leads(db, estado=selected_estado)
 
     return templates.TemplateResponse(
         request=request,
@@ -229,7 +227,7 @@ async def change_lead_status(
     request: Request,
     lead_id: int,
     estado: str = Form(...),
-    settings: Settings = Depends(get_settings),
+    db: Session = Depends(get_db),
 ):
     """Update a lead's commercial status in one click."""
     try:
@@ -240,9 +238,12 @@ async def change_lead_status(
             detail=f"Estado inválido: {estado}",
         ) from exc
 
-    db_path = sqlite_path_from_url(settings.DATABASE_URL)
-    with get_connection(db_path) as conn:
-        updated = update_lead_status(conn, lead_id, payload.estado)
+    updated = update_lead_status(
+        db,
+        lead_id,
+        payload.estado,
+        justificacion="Cambio de estado desde bandeja comercial",
+    )
 
     if updated is None:
         raise HTTPException(
@@ -263,23 +264,22 @@ async def create_lead_reply_draft(
     request: Request,
     lead_id: int,
     settings: Settings = Depends(get_settings),
+    db: Session = Depends(get_db),
 ):
     """Generate an AI reply draft (or controlled fallback) using lead currency."""
-    db_path = sqlite_path_from_url(settings.DATABASE_URL)
-    with get_connection(db_path) as conn:
-        lead = get_lead_by_id(conn, lead_id)
-        if lead is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Lead no encontrado.",
-            )
-        result = generate_lead_draft(lead, settings)
-        updated = update_lead_draft(conn, lead_id, result.draft)
-        if updated is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Lead no encontrado.",
-            )
+    lead = get_lead_by_id(db, lead_id)
+    if lead is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Lead no encontrado.",
+        )
+    result = generate_lead_draft(lead, settings)
+    updated = update_lead_draft(db, lead_id, result.draft)
+    if updated is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Lead no encontrado.",
+        )
 
     if _wants_json(request):
         return JSONResponse(
@@ -300,12 +300,10 @@ async def create_lead_reply_draft(
 @router.get("/admin/leads/{lead_id}/brief")
 async def download_lead_brief(
     lead_id: int,
-    settings: Settings = Depends(get_settings),
+    db: Session = Depends(get_db),
 ):
     """Export the lead as a downloadable input_brief.md file."""
-    db_path = sqlite_path_from_url(settings.DATABASE_URL)
-    with get_connection(db_path) as conn:
-        lead = get_lead_by_id(conn, lead_id)
+    lead = get_lead_by_id(db, lead_id)
 
     if lead is None:
         raise HTTPException(

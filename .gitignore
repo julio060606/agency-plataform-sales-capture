@@ -22,6 +22,7 @@ env/
 
 # Node / Playwright (si se instalan)
 node_modules/
+frontend/dist/
 playwright-report/
 test-results/
 

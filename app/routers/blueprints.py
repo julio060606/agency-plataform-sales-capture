@@ -11,11 +11,12 @@ from fastapi import (
 )
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
+from sqlalchemy.orm import Session
 
-from app.config import Settings, get_settings, sqlite_path_from_url
+from app.config import Settings, get_settings
 from app.db.database import (
     get_blueprint_run_by_slug,
-    get_connection,
+    get_db,
     list_blueprint_runs,
 )
 from app.services.blueprint_engine import (
@@ -42,12 +43,10 @@ def _wants_json(request: Request) -> bool:
 @router.get("/admin/blueprints/nuevo", response_class=HTMLResponse)
 async def new_blueprint_page(
     request: Request,
-    settings: Settings = Depends(get_settings),
+    db: Session = Depends(get_db),
 ):
     """Render Module 2 decoupled Brief-to-Blueprint upload/paste view + history."""
-    db_path = sqlite_path_from_url(settings.DATABASE_URL)
-    with get_connection(db_path) as conn:
-        runs = list_blueprint_runs(conn)
+    runs = list_blueprint_runs(db)
 
     return templates.TemplateResponse(
         request=request,
@@ -69,6 +68,7 @@ async def create_blueprint_from_input(
     texto_brief: str = Form(""),
     archivo: UploadFile | None = File(default=None),
     settings: Settings = Depends(get_settings),
+    db: Session = Depends(get_db),
 ):
     """Run Brief-to-Blueprint from uploaded .md/.txt/.json file or pasted text."""
     has_file = bool(archivo and archivo.filename and archivo.filename.strip())
@@ -79,27 +79,24 @@ async def create_blueprint_from_input(
         raw_bytes = await archivo.read()
 
     fuente_tipo = "upload" if has_file else "paste"
-    db_path = sqlite_path_from_url(settings.DATABASE_URL)
 
     try:
-        with get_connection(db_path) as conn:
-            result = generate_blueprint_from_text_or_file(
-                conn,
-                settings=settings,
-                fuente_tipo=fuente_tipo,
-                filename=filename,
-                raw_bytes=raw_bytes,
-                pasted_text=texto_brief,
-                client_name=nombre_cliente,
-            )
+        result = generate_blueprint_from_text_or_file(
+            db,
+            settings=settings,
+            fuente_tipo=fuente_tipo,
+            filename=filename,
+            raw_bytes=raw_bytes,
+            pasted_text=texto_brief,
+            client_name=nombre_cliente,
+        )
     except ValueError as exc:
         if _wants_json(request):
             return JSONResponse(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 content={"status": "error", "detail": str(exc)},
             )
-        with get_connection(db_path) as conn:
-            runs = list_blueprint_runs(conn)
+        runs = list_blueprint_runs(db)
         return templates.TemplateResponse(
             request=request,
             name="blueprint_new.html",
@@ -133,12 +130,11 @@ async def create_blueprint_from_lead_route(
     request: Request,
     lead_id: int,
     settings: Settings = Depends(get_settings),
+    db: Session = Depends(get_db),
 ):
     """Trigger Brief-to-Blueprint directly from an existing Module 0 lead."""
-    db_path = sqlite_path_from_url(settings.DATABASE_URL)
     try:
-        with get_connection(db_path) as conn:
-            result = generate_blueprint_from_lead(conn, lead_id, settings)
+        result = generate_blueprint_from_lead(db, lead_id, settings)
     except LookupError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -165,6 +161,7 @@ async def view_blueprint(
     request: Request,
     slug: str,
     settings: Settings = Depends(get_settings),
+    db: Session = Depends(get_db),
 ):
     """Render HITL Blueprint viewer for the 4 generated files and live JSON editor."""
     try:
@@ -181,9 +178,7 @@ async def view_blueprint(
             detail=str(exc),
         ) from exc
 
-    db_path = sqlite_path_from_url(settings.DATABASE_URL)
-    with get_connection(db_path) as conn:
-        run = get_blueprint_run_by_slug(conn, safe_slug)
+    run = get_blueprint_run_by_slug(db, safe_slug)
 
     return templates.TemplateResponse(
         request=request,

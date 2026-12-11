@@ -2,14 +2,14 @@
 
 ## Contexto y Stack Aprobado
 Plataforma interna de agencia operada con Human-in-the-Loop (HITL) para producir landings y software en volumen:
-- **Módulo 0 (Completo):** Captación comercial, calificación automática de leads, SQLite, bandeja comercial, borrador de respuesta IA y exportación a `input_brief.md`.
+- **Módulo 0 (Completo):** Captación comercial, calificación automática de leads (`PEN`/`USD`), PostgreSQL (Neon), bandeja comercial con historial de estado (`lead_status_history`), borrador de respuesta IA y exportación a `input_brief.md`.
 - **Módulo 1 (EXCLUIDO):** Analizador de reuniones/videos (ya existe como herramienta externa del equipo). NO construirlo.
 - **Módulo 2 (Parcial / Desacoplado):** Motor `Brief-to-Blueprint` que recibe cualquier `.md`, `.txt` o `.json` (desde Módulo 0 o subido manualmente) y genera 4 archivos deterministas en `output/<slug_cliente>/`.
 
 Stack permitido:
-- **Backend / Pipeline IA:** Python 3.11+, FastAPI, SQLite (`sqlite3` o SQLAlchemy), Pydantic v2.
-- **Frontend:** HTML5 + Tailwind CSS + HTMX o JavaScript vanilla modular.
-- **Pruebas:** `pytest` (TDD obligatorio en lógica y contratos) + Playwright (UI y responsive).
+- **Backend / Pipeline IA:** Python 3.11+, FastAPI REST JSON (`/api/v1/*`), SQLAlchemy 2.0 + `psycopg` v3 sobre PostgreSQL (Neon), Pydantic v2.
+- **Frontend:** SPA en `frontend/` con React + TypeScript + Vite + Tailwind CSS.
+- **Pruebas:** `pytest` (TDD obligatorio sobre BD aislada, nunca contra Neon productivo) + Playwright (UI y responsive).
 
 ## Tabla Enrutadora de Documentación (Leer SOLO el archivo pedido)
 - Conectar paneles de Herdr, descubrir `hc.exe` y asignar roles -> `guia-trabajo/_para-los-agentes/CONECTAR_HERDR_Y_ROLES.md`
