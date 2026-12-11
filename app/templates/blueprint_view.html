@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% block title %}Blueprint {{ slug }} — Agency Platform{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+  <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+    <div class="min-w-0">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="inline-flex items-center rounded-full bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-700">Módulo 2 · Visor HITL</span>
+        {% if run %}
+          {% if run.mode == 'llm' %}
+            <span class="inline-flex items-center rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">Generado con IA</span>
+          {% else %}
+            <span class="inline-flex items-center rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">Fallback controlado</span>
+          {% endif %}
+        {% endif %}
+      </div>
+      <h1 class="mt-2 truncate text-2xl font-bold tracking-tight text-slate-900">Blueprint: {{ slug }}</h1>
+      {% if run %}
+        <p class="mt-1 text-xs text-slate-500">Origen: {{ run.fuente_tipo }} ({{ run.archivo_origen }}) · Carpeta: <code class="rounded bg-slate-100 px-1 py-0.5">{{ run.output_dir }}</code></p>
+      {% endif %}
+    </div>
+
+    <div class="flex flex-wrap gap-2">
+      <a href="/admin/blueprints/nuevo" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100">Nuevo Blueprint</a>
+      <a href="/admin/blueprints/{{ slug }}/download" class="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800">Descargar .zip</a>
+    </div>
+  </div>
+
+  {% if run and run.mode == 'fallback' and run.reason %}
+    <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+      <strong>Aviso de generación:</strong> {{ run.reason }}
+    </div>
+  {% endif %}
+
+  <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+    <!-- 01_alcance_mvp.md -->
+    <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <h2 class="text-sm font-semibold text-slate-900">01_alcance_mvp.md</h2>
+      <pre class="mt-3 max-h-96 overflow-auto whitespace-pre-wrap rounded-xl bg-slate-50 p-4 font-mono text-xs text-slate-800 break-words">{{ files["01_alcance_mvp.md"] }}</pre>
+    </section>
+
+    <!-- 02_sitemap_y_flujos.md -->
+    <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <h2 class="text-sm font-semibold text-slate-900">02_sitemap_y_flujos.md</h2>
+      <pre class="mt-3 max-h-96 overflow-auto whitespace-pre-wrap rounded-xl bg-slate-50 p-4 font-mono text-xs text-slate-800 break-words">{{ files["02_sitemap_y_flujos.md"] }}</pre>
+    </section>
+
+    <!-- 03_design_tokens.json (Editor HITL en vivo) -->
+    <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-sm font-semibold text-slate-900">03_design_tokens.json (Editable HITL)</h2>
+        <span class="text-xs text-slate-500">Validación JSON antes de guardar</span>
+      </div>
+
+      <div id="tokens-success" class="hidden mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+        Tokens guardados correctamente en 03_design_tokens.json.
+      </div>
+      <div id="tokens-error" class="hidden mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800"></div>
+
+      <form id="tokens-form" method="post" action="/admin/blueprints/{{ slug }}/tokens" class="mt-3 space-y-3">
+        <textarea id="tokens_json" name="tokens_json" rows="14"
+          class="w-full rounded-xl border border-slate-300 bg-slate-50 p-3 font-mono text-xs text-slate-900 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-200">{{ tokens_raw }}</textarea>
+        <div class="flex justify-end">
+          <button id="tokens-save-btn" type="submit"
+            class="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60">
+            <span id="tokens-spinner" class="hidden h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent"></span>
+            <span id="tokens-save-label">Guardar Design Tokens</span>
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- 04_engram_seed.md -->
+    <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <h2 class="text-sm font-semibold text-slate-900">04_engram_seed.md</h2>
+      <pre class="mt-3 max-h-96 overflow-auto whitespace-pre-wrap rounded-xl bg-slate-50 p-4 font-mono text-xs text-slate-800 break-words">{{ files["04_engram_seed.md"] }}</pre>
+    </section>
+  </div>
+</div>
+
+<script>
+  (() => {
+    const form = document.getElementById("tokens-form");
+    const textarea = document.getElementById("tokens_json");
+    const saveBtn = document.getElementById("tokens-save-btn");
+    const spinner = document.getElementById("tokens-spinner");
+    const label = document.getElementById("tokens-save-label");
+    const successBox = document.getElementById("tokens-success");
+    const errorBox = document.getElementById("tokens-error");
+
+    function setSaving(saving) {
+      saveBtn.disabled = saving;
+      if (saving) {
+        spinner.classList.remove("hidden");
+        label.textContent = "Guardando...";
+      } else {
+        spinner.classList.add("hidden");
+        label.textContent = "Guardar Design Tokens";
+      }
+    }
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      successBox.classList.add("hidden");
+      errorBox.classList.add("hidden");
+      setSaving(true);
+
+      try {
+        const body = new FormData();
+        body.append("tokens_json", textarea.value);
+        const resp = await fetch(form.action, {
+          method: "POST",
+          body,
+          headers: { "X-Requested-With": "fetch" },
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+          throw new Error(data.detail || "JSON inválido.");
+        }
+        textarea.value = JSON.stringify(data.tokens, null, 2) + "\n";
+        successBox.classList.remove("hidden");
+      } catch (err) {
+        errorBox.textContent = err.message || "Error al guardar tokens.";
+        errorBox.classList.remove("hidden");
+      } finally {
+        setSaving(false);
+      }
+    });
+  })();
+</script>
+{% endblock %}

@@ -5,6 +5,8 @@ VALID_PROJECT_TYPES = ("landing", "software")
 VALID_CURRENCIES = ("PEN", "USD")
 VALID_PRIORITIES = ("alta", "media", "baja")
 VALID_STATUSES = ("Nuevo", "Calificado", "Propuesta", "Cerrado", "Descartado")
+VALID_BLUEPRINT_SOURCES = ("lead", "upload", "paste")
+VALID_GENERATION_MODES = ("llm", "fallback")
 
 
 class LeadCreate(BaseModel):
@@ -62,3 +64,29 @@ class LeadRead(BaseModel):
     borrador_respuesta: str | None = None
     created_at: str
     updated_at: str
+
+
+class BlueprintRunCreate(BaseModel):
+    """Input contract for recording a Blueprint generation run."""
+
+    slug_cliente: str = Field(..., min_length=1, max_length=100)
+    lead_id: int | None = None
+    fuente_tipo: Literal["lead", "upload", "paste"]
+    archivo_origen: str = Field(..., min_length=1, max_length=255)
+    output_dir: str = Field(..., min_length=1, max_length=500)
+    mode: Literal["llm", "fallback"]
+    reason: str | None = None
+
+
+class BlueprintRunRead(BaseModel):
+    """Persisted blueprint run record from SQLite."""
+
+    id: int
+    slug_cliente: str
+    lead_id: int | None = None
+    fuente_tipo: Literal["lead", "upload", "paste"]
+    archivo_origen: str
+    output_dir: str
+    mode: Literal["llm", "fallback"]
+    reason: str | None = None
+    created_at: str

@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% block title %}Nuevo Blueprint — Agency Platform{% endblock %}
+
+{% block content %}
+<div class="grid grid-cols-1 gap-8 lg:grid-cols-3">
+  <section class="lg:col-span-2 space-y-5">
+    <div>
+      <span class="inline-flex items-center rounded-full bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-700">Módulo 2 · Brief-to-Blueprint</span>
+      <h1 class="mt-2 text-2xl font-bold tracking-tight text-slate-900">Subir Brief o Resumen de Reunión</h1>
+      <p class="mt-1 text-sm text-slate-600">Acepta archivos <code class="rounded bg-slate-100 px-1 py-0.5 text-xs">.md</code>, <code class="rounded bg-slate-100 px-1 py-0.5 text-xs">.txt</code> o <code class="rounded bg-slate-100 px-1 py-0.5 text-xs">.json</code>, o texto pegado directamente para generar los 4 archivos deterministas del Blueprint.</p>
+    </div>
+
+    <!-- Estado 3: Éxito -->
+    <div id="bp-state-success" class="hidden rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-emerald-900">
+      <h2 class="text-sm font-semibold">Blueprint generado correctamente</h2>
+      <p id="bp-success-text" class="mt-1 text-sm text-emerald-800"></p>
+      <a id="bp-success-link" href="/admin/blueprints/nuevo" class="mt-3 inline-flex rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800">Abrir Visor HITL →</a>
+    </div>
+
+    <!-- Estado 4: Error -->
+    <div id="bp-state-error" class="{% if ui_state != 'error' %}hidden {% endif %}rounded-xl border border-rose-200 bg-rose-50 p-4 text-rose-900">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 class="text-sm font-semibold">Error al procesar el brief</h3>
+          <p id="bp-error-message" class="mt-1 text-sm text-rose-800">{{ error_message or "Verifica el archivo o texto ingresado." }}</p>
+        </div>
+        <button type="button" id="bp-retry-btn" class="rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-semibold text-rose-800 hover:bg-rose-100">Reintentar</button>
+      </div>
+    </div>
+
+    <!-- Estado 1 (Disponible) & Estado 2 (Cargando) -->
+    <form id="blueprint-form" method="post" action="/admin/blueprints/nuevo" enctype="multipart/form-data"
+      class="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+      <div>
+        <label for="nombre_cliente" class="block text-sm font-medium text-slate-700">Nombre del cliente / proyecto (opcional)</label>
+        <input id="nombre_cliente" name="nombre_cliente" type="text" value="{{ nombre_cliente }}" placeholder="Ej. Clínica Norte"
+          class="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200" />
+      </div>
+
+      <div>
+        <label for="archivo" class="block text-sm font-medium text-slate-700">Subir archivo (.md, .txt, .json)</label>
+        <input id="archivo" name="archivo" type="file" accept=".md,.txt,.json"
+          class="mt-1.5 block w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-700 file:mr-3 file:rounded-md file:border-0 file:bg-indigo-600 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-indigo-700" />
+        <p class="mt-1 text-xs text-slate-500">Si adjuntas un archivo, tendrá prioridad sobre el campo de texto inferior.</p>
+      </div>
+
+      <div>
+        <label for="texto_brief" class="block text-sm font-medium text-slate-700">O pega aquí el brief / resumen de reunión</label>
+        <textarea id="texto_brief" name="texto_brief" rows="7" placeholder="Pega los requerimientos, objetivos, presupuesto en PEN/USD o acuerdos de la reunión..."
+          class="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200">{{ texto_brief }}</textarea>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+        <a href="/admin/leads" class="text-xs font-medium text-slate-600 hover:text-slate-900">← Volver a Bandeja Comercial</a>
+        <button id="bp-submit-btn" type="submit"
+          class="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60">
+          <span id="bp-spinner" class="hidden h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent"></span>
+          <span id="bp-submit-label">Generar Blueprint</span>
+        </button>
+      </div>
+    </form>
+  </section>
+
+  <aside class="space-y-4">
+    <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <h2 class="text-sm font-semibold uppercase tracking-wide text-slate-700">Historial de Ejecuciones</h2>
+      {% if not runs %}
+        <p class="mt-3 text-xs text-slate-500">Aún no se han generado Blueprints.</p>
+      {% else %}
+        <ul class="mt-3 divide-y divide-slate-100">
+          {% for r in runs %}
+          <li class="py-3 first:pt-0 last:pb-0">
+            <div class="flex items-center justify-between gap-2">
+              <a href="/admin/blueprints/{{ r.slug_cliente }}" class="truncate text-sm font-semibold text-indigo-600 hover:text-indigo-700">{{ r.slug_cliente }}</a>
+              <span class="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold {% if r.mode == 'llm' %}bg-emerald-100 text-emerald-800{% else %}bg-amber-100 text-amber-800{% endif %}">
+                {{ "IA" if r.mode == "llm" else "Fallback" }}
+              </span>
+            </div>
+            <p class="mt-1 truncate text-xs text-slate-500">{{ r.fuente_tipo }} · {{ r.archivo_origen }}</p>
+          </li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    </div>
+  </aside>
+</div>
+
+<script>
+  (() => {
+    const form = document.getElementById("blueprint-form");
+    const submitBtn = document.getElementById("bp-submit-btn");
+    const spinner = document.getElementById("bp-spinner");
+    const submitLabel = document.getElementById("bp-submit-label");
+    const stateError = document.getElementById("bp-state-error");
+    const errorMsg = document.getElementById("bp-error-message");
+    const stateSuccess = document.getElementById("bp-state-success");
+    const successText = document.getElementById("bp-success-text");
+    const successLink = document.getElementById("bp-success-link");
+    const retryBtn = document.getElementById("bp-retry-btn");
+
+    function setLoading(loading) {
+      submitBtn.disabled = loading;
+      if (loading) {
+        spinner.classList.remove("hidden");
+        submitLabel.textContent = "Generando Blueprint...";
+      } else {
+        spinner.classList.add("hidden");
+        submitLabel.textContent = "Generar Blueprint";
+      }
+    }
+
+    if (retryBtn) {
+      retryBtn.addEventListener("click", () => {
+        stateError.classList.add("hidden");
+        setLoading(false);
+      });
+    }
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      stateError.classList.add("hidden");
+      stateSuccess.classList.add("hidden");
+      setLoading(true);
+
+      try {
+        const resp = await fetch("/admin/blueprints/nuevo", {
+          method: "POST",
+          body: new FormData(form),
+          headers: { "X-Requested-With": "fetch" },
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+          throw new Error(data.detail || "Error al generar Blueprint.");
+        }
+        successText.textContent = `Slug '${data.slug}' listo (${data.mode === "fallback" ? "Fallback controlado" : "IA"}).`;
+        successLink.href = data.redirect_url;
+        stateSuccess.classList.remove("hidden");
+        window.location.href = data.redirect_url;
+      } catch (err) {
+        errorMsg.textContent = err.message || "Error inesperado.";
+        stateError.classList.remove("hidden");
+        setLoading(false);
+      }
+    });
+  })();
+</script>
+{% endblock %}

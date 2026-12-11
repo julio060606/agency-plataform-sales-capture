@@ -4,7 +4,13 @@ from pathlib import Path
 import sqlite3
 from typing import Iterator
 
-from app.db.models import LeadCreate, LeadRead, VALID_STATUSES
+from app.db.models import (
+    BlueprintRunCreate,
+    BlueprintRunRead,
+    LeadCreate,
+    LeadRead,
+    VALID_STATUSES,
+)
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS leads (
@@ -23,6 +29,18 @@ CREATE TABLE IF NOT EXISTS leads (
     borrador_respuesta TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS blueprint_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    slug_cliente TEXT NOT NULL UNIQUE,
+    lead_id INTEGER NULL REFERENCES leads(id) ON DELETE SET NULL,
+    fuente_tipo TEXT NOT NULL CHECK (fuente_tipo IN ('lead', 'upload', 'paste')),
+    archivo_origen TEXT NOT NULL,
+    output_dir TEXT NOT NULL,
+    mode TEXT NOT NULL CHECK (mode IN ('llm', 'fallback')),
+    reason TEXT,
+    created_at TEXT NOT NULL
 );
 """
 
@@ -45,6 +63,7 @@ def get_connection(db_path: Path | str) -> Iterator[sqlite3.Connection]:
     target = _prepare_db_target(db_path)
     conn = sqlite3.connect(target)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON;")
     try:
         yield conn
         conn.commit()
@@ -99,7 +118,8 @@ def create_lead(
     )
     lead_id = cursor.lastrowid
     row = conn.execute("SELECT * FROM leads WHERE id = ?", (lead_id,)).fetchone()
-    assert row is not None
+    if row is None:
+        raise ValueError(f"No se pudo recuperar el lead recién creado (id={lead_id}).")
     return _row_to_lead(row)
 
 
@@ -141,6 +161,70 @@ def update_lead_status(
     return get_lead_by_id(conn, lead_id)
 
 
+def _row_to_blueprint_run(row: sqlite3.Row) -> BlueprintRunRead:
+    return BlueprintRunRead(**dict(row))
+
+
+def slug_exists_in_db(conn: sqlite3.Connection, slug_cliente: str) -> bool:
+    """Return True if slug_cliente is already stored in blueprint_runs."""
+    row = conn.execute(
+        "SELECT 1 FROM blueprint_runs WHERE slug_cliente = ? LIMIT 1",
+        (slug_cliente,),
+    ).fetchone()
+    return row is not None
+
+
+def create_blueprint_run(
+    conn: sqlite3.Connection, run_data: BlueprintRunCreate
+) -> BlueprintRunRead:
+    """Insert a blueprint generation run into SQLite and return it."""
+    now = _utc_now_iso()
+    cursor = conn.execute(
+        """
+        INSERT INTO blueprint_runs (
+            slug_cliente, lead_id, fuente_tipo, archivo_origen,
+            output_dir, mode, reason, created_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            run_data.slug_cliente,
+            run_data.lead_id,
+            run_data.fuente_tipo,
+            run_data.archivo_origen,
+            run_data.output_dir,
+            run_data.mode,
+            run_data.reason,
+            now,
+        ),
+    )
+    run_id = cursor.lastrowid
+    row = conn.execute(
+        "SELECT * FROM blueprint_runs WHERE id = ?", (run_id,)
+    ).fetchone()
+    if row is None:
+        raise ValueError(f"No se pudo recuperar el blueprint_run (id={run_id}).")
+    return _row_to_blueprint_run(row)
+
+
+def get_blueprint_run_by_slug(
+    conn: sqlite3.Connection, slug_cliente: str
+) -> BlueprintRunRead | None:
+    """Fetch a blueprint run record by slug_cliente."""
+    row = conn.execute(
+        "SELECT * FROM blueprint_runs WHERE slug_cliente = ?", (slug_cliente,)
+    ).fetchone()
+    return _row_to_blueprint_run(row) if row is not None else None
+
+
+def list_blueprint_runs(conn: sqlite3.Connection) -> list[BlueprintRunRead]:
+    """List blueprint runs ordered from newest to oldest."""
+    rows = conn.execute(
+        "SELECT * FROM blueprint_runs ORDER BY created_at DESC, id DESC"
+    ).fetchall()
+    return [_row_to_blueprint_run(row) for row in rows]
+
+
 def update_lead_draft(
     conn: sqlite3.Connection, lead_id: int, borrador: str
 ) -> LeadRead | None:
@@ -153,3 +237,67 @@ def update_lead_draft(
     if cursor.rowcount == 0:
         return None
     return get_lead_by_id(conn, lead_id)
+
+
+def _row_to_blueprint_run(row: sqlite3.Row) -> BlueprintRunRead:
+    return BlueprintRunRead(**dict(row))
+
+
+def slug_exists_in_db(conn: sqlite3.Connection, slug_cliente: str) -> bool:
+    """Return True if slug_cliente is already stored in blueprint_runs."""
+    row = conn.execute(
+        "SELECT 1 FROM blueprint_runs WHERE slug_cliente = ? LIMIT 1",
+        (slug_cliente,),
+    ).fetchone()
+    return row is not None
+
+
+def create_blueprint_run(
+    conn: sqlite3.Connection, run_data: BlueprintRunCreate
+) -> BlueprintRunRead:
+    """Insert a blueprint generation run into SQLite and return it."""
+    now = _utc_now_iso()
+    cursor = conn.execute(
+        """
+        INSERT INTO blueprint_runs (
+            slug_cliente, lead_id, fuente_tipo, archivo_origen,
+            output_dir, mode, reason, created_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            run_data.slug_cliente,
+            run_data.lead_id,
+            run_data.fuente_tipo,
+            run_data.archivo_origen,
+            run_data.output_dir,
+            run_data.mode,
+            run_data.reason,
+            now,
+        ),
+    )
+    run_id = cursor.lastrowid
+    row = conn.execute(
+        "SELECT * FROM blueprint_runs WHERE id = ?", (run_id,)
+    ).fetchone()
+    if row is None:
+        raise ValueError(f"No se pudo recuperar el blueprint_run (id={run_id}).")
+    return _row_to_blueprint_run(row)
+
+
+def get_blueprint_run_by_slug(
+    conn: sqlite3.Connection, slug_cliente: str
+) -> BlueprintRunRead | None:
+    """Fetch a blueprint run record by slug_cliente."""
+    row = conn.execute(
+        "SELECT * FROM blueprint_runs WHERE slug_cliente = ?", (slug_cliente,)
+    ).fetchone()
+    return _row_to_blueprint_run(row) if row is not None else None
+
+
+def list_blueprint_runs(conn: sqlite3.Connection) -> list[BlueprintRunRead]:
+    """List blueprint runs ordered from newest to oldest."""
+    rows = conn.execute(
+        "SELECT * FROM blueprint_runs ORDER BY created_at DESC, id DESC"
+    ).fetchall()
+    return [_row_to_blueprint_run(row) for row in rows]

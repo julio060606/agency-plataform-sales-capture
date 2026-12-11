@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     LLM_API_KEY: str = ""
     LLM_MODEL: str = "gemini-2.5-flash"
     DATABASE_URL: str = "sqlite:///./data/agency.db"
+    OUTPUT_DIR: str = "output"
     WEBHOOK_ALERT_URL: str = ""
     APP_HOST: str = "127.0.0.1"
     APP_PORT: int = 8000

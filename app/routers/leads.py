@@ -275,7 +275,11 @@ async def create_lead_reply_draft(
             )
         result = generate_lead_draft(lead, settings)
         updated = update_lead_draft(conn, lead_id, result.draft)
-        assert updated is not None
+        if updated is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Lead no encontrado.",
+            )
 
     if _wants_json(request):
         return JSONResponse(

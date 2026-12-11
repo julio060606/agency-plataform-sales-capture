@@ -67,6 +67,10 @@
               class="btn-generate-draft inline-flex items-center gap-2 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60">
               <span>Generar borrador IA</span>
             </button>
+            <button type="button" data-lead-id="{{ lead.id }}"
+              class="btn-generate-blueprint inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60">
+              <span>Generar Blueprint</span>
+            </button>
             <a href="/admin/leads/{{ lead.id }}/brief" download="input_brief.md"
               class="inline-flex items-center rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100">
               Exportar input_brief.md
@@ -185,6 +189,34 @@
           errorBox.textContent = err.message || "Error al generar borrador.";
           errorBox.classList.remove("hidden");
         } finally {
+          btn.disabled = false;
+          btn.textContent = originalText;
+        }
+      });
+    });
+
+    document.querySelectorAll(".btn-generate-blueprint").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const leadId = btn.dataset.leadId;
+        const errorBox = document.getElementById(`card-error-${leadId}`);
+        errorBox.classList.add("hidden");
+        btn.disabled = true;
+        const originalText = btn.textContent;
+        btn.textContent = "Generando Blueprint...";
+
+        try {
+          const resp = await fetch(`/admin/leads/${leadId}/blueprint`, {
+            method: "POST",
+            headers: { "X-Requested-With": "fetch" },
+          });
+          const data = await resp.json();
+          if (!resp.ok) {
+            throw new Error(data.detail || "No se pudo generar el Blueprint.");
+          }
+          window.location.href = data.redirect_url;
+        } catch (err) {
+          errorBox.textContent = err.message || "Error al generar Blueprint.";
+          errorBox.classList.remove("hidden");
           btn.disabled = false;
           btn.textContent = originalText;
         }
